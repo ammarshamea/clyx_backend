@@ -28,6 +28,15 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
+
+    // Human-friendly root when opening /api/v1 in the browser (no frontend here)
+    Route::get('/', fn () => response()->json([
+        'service' => config('app.name'),
+        'version' => 'v1',
+        'health'  => url('/api/v1/health'),
+    ]));
+
+    // Health check
     Route::get('/health', fn () => response()->json([
         'status' => 'ok',
         'app'    => config('app.name'),
