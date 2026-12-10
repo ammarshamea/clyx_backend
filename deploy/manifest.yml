@@ -1,0 +1,11 @@
+name: Clyx API
+kind: laravel
+health: /up
+slug: clyx-api
+workflow: kept
+secrets:
+  - DEPLOY_HOST
+  - DEPLOY_USER
+  - DEPLOY_SSH_KEY
+  - DEPLOY_PATH
+  - APP_URL

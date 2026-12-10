@@ -15,6 +15,7 @@ return [
     // Match browser Origin even if FRONTEND_URL/LANDING_URL in .env are wrong or config is cached
     'allowed_origins_patterns' => [
         '#^https://([a-zA-Z0-9-]+\.)*clyx\.agency$#',
+        '#^https://ammarshamea\.github\.io$#', // Nawa Production (GitHub Pages)
         '#^http://localhost(:\d+)?$#',
         '#^http://127\.0\.0\.1(:\d+)?$#',
     ],

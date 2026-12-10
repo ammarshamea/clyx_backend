@@ -3,38 +3,55 @@ name: Deploy Clyx Backend
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1.0.3
+      - uses: actions/checkout@v4
+
+      - name: Upload code with SSH key
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_SSH_KEY:-}" ]; then
+            echo "::error::DEPLOY_SSH_KEY is missing. The server rejects password login."
+            exit 1
+          fi
+          test -n "${DEPLOY_HOST:-}"
+          user="${DEPLOY_USER:-clyxagen}"
+          path="${DEPLOY_PATH:-/home/clyxagen/api.clyx.agency}"
+          port="${DEPLOY_SSH_PORT:-22}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$port" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          ssh_opts="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -p $port"
+          $ssh_opts "$user@$DEPLOY_HOST" "mkdir -p '$path'"
+          rsync -az --delete \
+            --exclude-from=deploy/rsync-excludes.txt \
+            -e "$ssh_opts" \
+            ./ "$user@$DEPLOY_HOST:$path/"
+
+      - name: Post deploy
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
-          username: root
-          password: ${{ secrets.DEPLOY_PASSWORD }}
-          script_stop: true
+          username: ${{ secrets.DEPLOY_USER || 'clyxagen' }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_SSH_PORT || 22 }}
           script: |
             set -e
-            DEPLOY_DIR=/var/www/clyxmain/backend
-            mkdir -p "$DEPLOY_DIR"
-            if [ ! -d "$DEPLOY_DIR/.git" ]; then
-              git clone --depth=1 git@github.com:ammarshamea/clyx_backend.git "$DEPLOY_DIR"
-              if [ ! -f "$DEPLOY_DIR/.env" ]; then
-                echo "ERROR: $DEPLOY_DIR/.env missing. Create it on the server first (see deployment docs)."
-                exit 1
-              fi
-            fi
-            cd "$DEPLOY_DIR"
-            git fetch origin main
-            git reset --hard origin/main
-
-            COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction
-            php artisan migrate --force
-            php artisan storage:link || true
-            php artisan config:cache
-            php artisan route:cache
-            php artisan view:cache
-            chown -R www-data:www-data storage bootstrap/cache
-            chmod -R ug+rwX storage bootstrap/cache
+            cd "${{ secrets.DEPLOY_PATH || '/home/clyxagen/api.clyx.agency' }}"
+            bash deploy/post-deploy.sh
