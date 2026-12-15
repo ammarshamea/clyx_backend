@@ -5,12 +5,18 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectCategory;
+use App\Support\ImageVariants;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class ProjectController extends Controller
 {
+    /** Old public slugs that were renamed; old links keep working. */
+    private const LEGACY_SLUGS = [
+        'flafelcom' => 'falafelcom',
+    ];
+
     // Public: for landing page — ?category=slug (project category) or legacy tag name in JSON tags
     public function landingIndex(Request $request)
     {
@@ -37,7 +43,9 @@ class ProjectController extends Controller
 
     public function showBySlug(string $slug)
     {
+        $slug = self::LEGACY_SLUGS[$slug] ?? $slug;
         $project = Project::where('slug', $slug)->where('is_active', true)->firstOrFail();
+
         return response()->json($project);
     }
 
@@ -51,21 +59,24 @@ class ProjectController extends Controller
     public function show(Project $project)
     {
         $project->load('projectCategory');
+
         return response()->json($project);
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'title'          => 'required|string|max:255',
-            'title_ar'       => 'nullable|string|max:255',
+            'title' => 'required|string|max:255',
+            'title_ar' => 'nullable|string|max:255',
             'project_category_id' => 'required|integer|exists:project_categories,id',
-            'description'    => 'nullable|string',
+            'description' => 'nullable|string',
             'description_ar' => 'nullable|string',
-            'image'          => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
-            'tags'           => 'nullable|array',
-            'tags.*'         => 'string|max:100',
-            'is_active'      => 'boolean',
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'tags' => 'nullable|array',
+            'tags.*' => 'string|max:100',
+            'tags_ar' => 'nullable|array',
+            'tags_ar.*' => 'nullable|string|max:100',
+            'is_active' => 'boolean',
         ]);
 
         $cat = ProjectCategory::findOrFail($validated['project_category_id']);
@@ -80,6 +91,7 @@ class ProjectController extends Controller
         }
 
         $validated['image'] = $request->file('image')->store('projects', 'public');
+        $validated['image_variants'] = ImageVariants::generate($validated['image']);
         $project = Project::create($validated);
         $project->load('projectCategory');
 
@@ -89,35 +101,34 @@ class ProjectController extends Controller
     public function update(Request $request, Project $project)
     {
         $validated = $request->validate([
-            'title'          => 'sometimes|string|max:255',
-            'title_ar'       => 'nullable|string|max:255',
-            'project_category_id' => 'sometimes|nullable|integer|exists:project_categories,id',
-            'description'    => 'nullable|string',
+            'title' => 'sometimes|string|max:255',
+            'title_ar' => 'nullable|string|max:255',
+            'project_category_id' => 'sometimes|required|integer|exists:project_categories,id',
+            'description' => 'nullable|string',
             'description_ar' => 'nullable|string',
-            'image'          => 'sometimes|image|mimes:jpeg,png,jpg,webp|max:10240',
-            'tags'           => 'nullable|array',
-            'tags.*'         => 'string|max:100',
-            'sort_order'     => 'integer',
-            'is_active'      => 'boolean',
+            'image' => 'sometimes|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'tags' => 'nullable|array',
+            'tags.*' => 'string|max:100',
+            'tags_ar' => 'nullable|array',
+            'tags_ar.*' => 'nullable|string|max:100',
+            'sort_order' => 'integer',
+            'is_active' => 'boolean',
         ]);
 
-        if ($request->has('project_category_id')) {
-            $cid = $request->input('project_category_id');
-            if ($cid === null || $cid === '' || $cid === '0') {
-                $validated['project_category_id'] = null;
-            } else {
-                $cat = ProjectCategory::findOrFail((int) $cid);
-                $validated['project_category_id'] = $cat->id;
-                $validated['category'] = $cat->name_en;
-                $validated['category_ar'] = $cat->name_ar ?? '';
-            }
+        if (array_key_exists('project_category_id', $validated)) {
+            $cat = ProjectCategory::findOrFail((int) $validated['project_category_id']);
+            $validated['project_category_id'] = $cat->id;
+            $validated['category'] = $cat->name_en;
+            $validated['category_ar'] = $cat->name_ar ?? '';
         }
 
         if ($request->hasFile('image')) {
             if ($project->getRawOriginal('image') && ! str_starts_with($project->getRawOriginal('image'), 'http')) {
                 Storage::disk('public')->delete($project->getRawOriginal('image'));
             }
+            ImageVariants::delete($project->rawImageVariants());
             $validated['image'] = $request->file('image')->store('projects', 'public');
+            $validated['image_variants'] = ImageVariants::generate($validated['image']);
         }
 
         if (array_key_exists('title', $validated)) {
@@ -141,6 +152,7 @@ class ProjectController extends Controller
         if ($path && ! str_starts_with($path, 'http')) {
             Storage::disk('public')->delete($path);
         }
+        ImageVariants::delete($project->rawImageVariants());
         $project->delete();
 
         return response()->json(['message' => 'Project deleted.']);
