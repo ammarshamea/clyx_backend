@@ -3,11 +3,11 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClientTypeController;
 use App\Http\Controllers\Api\ContactController;
+use App\Http\Controllers\Api\ContactInfoController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\NotificationController;
-use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectCategoryController;
-use App\Http\Controllers\Api\ContactInfoController;
+use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\SiteSettingsController;
 use App\Http\Controllers\Api\SocialLinkController;
 use App\Http\Controllers\Api\StaffDashboardController;
@@ -28,18 +28,17 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
-
     // Human-friendly root when opening /api/v1 in the browser (no frontend here)
     Route::get('/', fn () => response()->json([
         'service' => config('app.name'),
         'version' => 'v1',
-        'health'  => url('/api/v1/health'),
+        'health' => url('/api/v1/health'),
     ]));
 
     // Health check
     Route::get('/health', fn () => response()->json([
         'status' => 'ok',
-        'app'    => config('app.name'),
+        'app' => config('app.name'),
     ]));
 
     Route::post('/contact', [ContactController::class, 'store'])
@@ -63,7 +62,7 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-        Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware('auth:sanctum')->group(function () {
 
         // Profile
         Route::post('/profile/avatar', [AuthController::class, 'uploadAvatar']);
@@ -95,6 +94,10 @@ Route::prefix('v1')->group(function () {
         Route::middleware('super_admin')->group(function () {
 
             Route::get('/dashboard', [DashboardController::class, 'overview']);
+
+            Route::post('/auth/two-factor/setup', [AuthController::class, 'twoFactorSetup']);
+            Route::post('/auth/two-factor/confirm', [AuthController::class, 'twoFactorConfirm']);
+            Route::post('/auth/two-factor/disable', [AuthController::class, 'twoFactorDisable']);
 
             Route::apiResource('tenants', TenantController::class);
             Route::get('/tenants/{tenant}/test-connection', [TenantController::class, 'testConnection']);

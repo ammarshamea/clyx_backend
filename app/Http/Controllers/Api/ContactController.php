@@ -12,11 +12,11 @@ class ContactController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name'    => 'required|string|max:255',
-            'email'   => 'required|email|max:255',
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255',
             'company' => 'nullable|string|max:255',
-            'service' => 'required|string|in:branding,marketing,web,not_sure',
-            'budget'  => 'required|string|in:under_20k,between_20_50k,between_50_100k,above_100k,discuss',
+            'service' => 'required|string|in:branding,marketing,events,web,casting,post,not_sure',
+            'budget' => 'required|string|in:under_20k,between_20_50k,between_50_100k,above_100k,discuss',
             'message' => 'required|string|max:5000',
         ]);
 
@@ -26,7 +26,7 @@ class ContactController extends Controller
 
         return response()->json([
             'message' => 'Your message has been received. We\'ll be in touch soon.',
-            'id'      => $lead->id,
+            'id' => $lead->id,
         ], 201);
     }
 
@@ -47,12 +47,14 @@ class ContactController extends Controller
     {
         $request->validate(['status' => 'required|in:new,read,replied,archived']);
         $contactLead->update(['status' => $request->status]);
+
         return response()->json($contactLead);
     }
 
     public function destroy(ContactLead $contactLead)
     {
         $contactLead->delete();
+
         return response()->json(['message' => 'Lead deleted.']);
     }
 }
